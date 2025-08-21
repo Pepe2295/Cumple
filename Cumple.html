@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>¡Feliz cumpleaños!</title>
+  <meta name="description" content="Letrero animado de Feliz Cumpleaños para Smart TV" />
+  <style>
+    /* Reset y layout básico */
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, sans-serif;
+      overflow: hidden; /* sin scroll en la TV */
+      background: linear-gradient(120deg, #111827, #0f766e, #1d4ed8);
+      background-size: 300% 300%;
+      animation: bgShift 18s ease-in-out infinite;
+      color: #fff;
+    }
+
+    @keyframes bgShift {
+      0%   { background-position: 0% 50%; }
+      50%  { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    /* Contenedor principal */
+    .stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: min(6vh, 48px);
+      text-align: center;
+    }
+
+    /* Texto principal */
+    .headline {
+      font-size: clamp(32px, 10vw, 120px);
+      line-height: 1.05;
+      margin: 0;
+      letter-spacing: 0.02em;
+      text-shadow: 0 8px 24px rgba(0,0,0,0.35);
+      position: relative;
+      display: inline-block;
+    }
+
+    /* Brillo animado sobre el texto */
+    .shine {
+      position: relative;
+      display: inline-block;
+      padding: 0.1em 0.25em;
+      background: linear-gradient(90deg, rgba(255,255,255,0.20), rgba(255,255,255,0.85), rgba(255,255,255,0.20));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      background-size: 200% 100%;
+      animation: shine 3.2s linear infinite;
+    }
+
+    @keyframes shine {
+      0% { background-position: -50% 0; }
+      100% { background-position: 150% 0; }
+    }
+
+    .subtext {
+      font-size: clamp(16px, 3.2vw, 36px);
+      opacity: 0.9;
+      margin-top: 0.6em;
+      text-shadow: 0 6px 18px rgba(0,0,0,0.35);
+    }
+
+    /* Globos animados */
+    .balloons {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .balloon {
+      position: absolute;
+      bottom: -15vh;
+      width: 44px; height: 60px;
+      border-radius: 50% 50% 45% 55% / 55% 45% 55% 45%;
+      box-shadow: inset -6px -12px 18px rgba(0,0,0,0.25);
+      animation: floatUp linear infinite;
+      transform: translateY(0) scale(1);
+    }
+    .balloon::after { /* cuerda */
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 58px;
+      width: 2px; height: 70px;
+      background: rgba(255,255,255,0.7);
+      transform: translateX(-50%);
+      opacity: 0.9;
+    }
+    @keyframes floatUp {
+      0%   { transform: translateY(0)     scale(1); opacity: 0; }
+      5%   { opacity: 1; }
+      100% { transform: translateY(-120vh) scale(1.05); opacity: 0.9; }
+    }
+
+    /* Botón de pantalla completa (se auto-oculta) */
+    .controls {
+      position: fixed;
+      right: 16px; bottom: 16px;
+      display: flex; gap: 12px;
+      z-index: 10;
+      opacity: 0.0;
+      transition: opacity 0.6s ease;
+    }
+    .controls.visible { opacity: 1; }
+    .btn {
+      background: rgba(255,255,255,0.14);
+      border: 1px solid rgba(255,255,255,0.35);
+      backdrop-filter: blur(6px);
+      padding: 10px 14px;
+      border-radius: 999px;
+      color: #fff;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .btn:active { transform: translateY(1px); }
+
+    /* Canvas de confeti */
+    #confetti {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      pointer-events: none;
+    }
+
+    /* Accesibilidad: reduce motion */
+    @media (prefers-reduced-motion: reduce) {
+      body { animation: none; }
+      .shine { animation: none; }
+      .balloon { animation-duration: 20s !important; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="confetti" aria-hidden="true"></canvas>
+  <div class="stage" id="stage">
+    <div>
+      <h1 class="headline"><span class="shine" id="mensaje">¡Feliz cumpleaños! 🎉</span></h1>
+      <div class="subtext" id="sub">Que se cumplan todos tus deseos ✨</div>
+    </div>
+
+    <!-- Globos -->
+    <div class="balloons" id="balloons"></div>
+  </div>
+
+  <!-- Controles -->
+  <div class="controls" id="controls">
+    <button class="btn" id="btnFs" title="Pantalla completa">Pantalla completa</button>
+    <button class="btn" id="btnReload" title="Refrescar animación">Reiniciar</button>
+  </div>
+
+  <script>
+    // ====== Personalización por URL ======
+    // Puedes cambiar el texto usando parámetros de URL, por ejemplo:
+    // file:///.../feliz.html?mensaje=%C2%A1Feliz%20cumple%2C%20Ana!%20%F0%9F%8E%89&sub=Te%20queremos%20mucho
+    const params = new URLSearchParams(location.search);
+    const mensajeParam = params.get('mensaje');
+    const subParam = params.get('sub');
+    if (mensajeParam) document.getElementById('mensaje').textContent = mensajeParam;
+    if (subParam) document.getElementById('sub').textContent = subParam;
+
+    // ====== Globos: creación con colores y tiempos aleatorios ======
+    const balloons = document.getElementById('balloons');
+    const colors = ['#fca5a5','#f9a8d4','#fde68a','#86efac','#93c5fd','#c4b5fd','#fbcfe8','#a7f3d0'];
+    function spawnBalloons(count = 18) {
+      balloons.innerHTML = '';
+      for (let i = 0; i < count; i++) {
+        const b = document.createElement('div');
+        b.className = 'balloon';
+        const c = colors[Math.floor(Math.random() * colors.length)];
+        const left = Math.random() * 100; // vw
+        const size = 0.8 + Math.random() * 0.8; // escala
+        const dur = 12 + Math.random() * 10; // s
+        const delay = Math.random() * 8; // s
+        b.style.left = left + 'vw';
+        b.style.background = c;
+        b.style.filter = 'saturate(120%)';
+        b.style.transform = `translateY(0) scale(${size})`;
+        b.style.animationDuration = dur + 's';
+        b.style.animationDelay = delay + 's';
+        balloons.appendChild(b);
+      }
+    }
+    spawnBalloons();
+
+    // ====== Confeti en canvas ======
+    const canvas = document.getElementById('confetti');
+    const ctx = canvas.getContext('2d');
+    let W, H, particles;
+
+    function resize() {
+      W = canvas.width = window.innerWidth * devicePixelRatio;
+      H = canvas.height = window.innerHeight * devicePixelRatio;
+      ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+    }
+
+    function rand(min, max) { return Math.random() * (max - min) + min; }
+
+    function createParticles(n = 180) {
+      particles = new Array(n).fill(0).map(() => ({
+        x: rand(0, window.innerWidth),
+        y: rand(-window.innerHeight, 0),
+        r: rand(3, 6),
+        w: rand(6, 12),
+        h: rand(8, 16),
+        tilt: rand(-10, 10),
+        tiltSpeed: rand(0.05, 0.12),
+        angle: rand(0, Math.PI * 2),
+        speed: rand(1.2, 2.4),
+        color: colors[Math.floor(Math.random() * colors.length)]
+      }));
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      for (const p of particles) {
+        p.y += p.speed;
+        p.x += Math.sin(p.angle);
+        p.angle += 0.02;
+        p.tilt += p.tiltSpeed;
+        // reaparición
+        if (p.y > window.innerHeight + 16) {
+          p.y = -20; p.x = rand(0, window.innerWidth);
+        }
+        // rectángulo rotado simple
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.tilt * 0.02);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.w/2, -p.h/2, p.w, p.h);
+        ctx.restore();
+      }
+      requestAnimationFrame(draw);
+    }
+
+    function restart() {
+      resize();
+      createParticles();
+    }
+
+    window.addEventListener('resize', resize);
+    restart();
+    draw();
+
+    // ====== Controles ======
+    const controls = document.getElementById('controls');
+    const btnFs = document.getElementById('btnFs');
+    const btnReload = document.getElementById('btnReload');
+
+    let hideTimer;
+    function showControls() {
+      controls.classList.add('visible');
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => controls.classList.remove('visible'), 3000);
+    }
+
+    document.addEventListener('mousemove', showControls);
+    document.addEventListener('keydown', showControls);
+    document.addEventListener('touchstart', showControls, {passive: true});
+
+    btnFs.addEventListener('click', async () => {
+      const el = document.documentElement;
+      try {
+        if (!document.fullscreenElement && el.requestFullscreen) {
+          await el.requestFullscreen();
+        } else if (document.exitFullscreen) {
+          await document.exitFullscreen();
+        }
+      } catch (e) { /* algunas TVs no soportan fullscreen */ }
+    });
+
+    btnReload.addEventListener('click', () => {
+      spawnBalloons();
+      restart();
+    });
+
+    // Ocultar controles al inicio
+    setTimeout(() => controls.classList.remove('visible'), 1500);
+    showControls();
+  </script>
+</body>
+</html>
